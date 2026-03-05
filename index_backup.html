@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Particle Morphing</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      overflow-x: hidden;
+      font-family: 'Space Grotesk', sans-serif;
+      background: #0a0a0a;
+      color: #fff;
+    }
+
+    #canvas-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    .scroll-container {
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .section {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .section-content {
+      text-align: center;
+      pointer-events: auto;
+      max-width: 800px;
+      padding: 0 40px;
+    }
+
+    .section h1 {
+      font-size: clamp(2.5rem, 6vw, 5rem);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      line-height: 1.1;
+      opacity: 0;
+      transform: translateY(40px);
+      transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .section h1.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .section p {
+      font-size: clamp(1rem, 2vw, 1.3rem);
+      font-weight: 300;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-top: 20px;
+      opacity: 0;
+      transform: translateY(20px);
+      transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.2s;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    .section p.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .scroll-hint {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-size: 0.75rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.5s;
+    }
+
+    .scroll-hint .arrow {
+      width: 1px;
+      height: 30px;
+      background: linear-gradient(to bottom, rgba(255, 140, 50, 0.8), transparent);
+      animation: scrollPulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes scrollPulse {
+
+      0%,
+      100% {
+        opacity: 0.4;
+        transform: scaleY(0.6);
+      }
+
+      50% {
+        opacity: 1;
+        transform: scaleY(1);
+      }
+    }
+
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      background: linear-gradient(90deg, #ff6a00, #ff8c33, #ffb366);
+      z-index: 100;
+      width: 0%;
+      transition: width 0.1s linear;
+    }
+
+    .phase-indicator {
+      position: fixed;
+      top: 50%;
+      right: 40px;
+      transform: translateY(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .phase-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 140, 50, 0.4);
+      background: transparent;
+      transition: all 0.4s;
+    }
+
+    .phase-dot.active {
+      background: #ff8c33;
+      border-color: #ff8c33;
+      box-shadow: 0 0 12px rgba(255, 140, 50, 0.6);
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="progress-bar" id="progressBar"></div>
+
+  <div id="canvas-container"></div>
+
+  <div class="scroll-hint" id="scrollHint">
+    <span>scroll</span>
+    <div class="arrow"></div>
+  </div>
+
+  <div class="phase-indicator">
+    <div class="phase-dot active" data-phase="0"></div>
+    <div class="phase-dot" data-phase="1"></div>
+    <div class="phase-dot" data-phase="2"></div>
+    <div class="phase-dot" data-phase="3"></div>
+    <div class="phase-dot" data-phase="4"></div>
+  </div>
+
+  <div class="scroll-container">
+    <!-- Phase 0: Wave -->
+    <div class="section" id="s0">
+      <div class="section-content">
+        <h1>Particles<br />in Motion</h1>
+        <p>A journey through form</p>
+      </div>
+    </div>
+
+    <!-- Phase 1: Wave → Sphere -->
+    <div class="section" id="s1">
+      <div class="section-content">
+        <h1>Converge</h1>
+        <p>Chaos becomes order</p>
+      </div>
+    </div>
+
+    <!-- Phase 2: Sphere rotating -->
+    <div class="section" id="s2">
+      <div class="section-content">
+        <h1>Unity</h1>
+        <p>Energy concentrated</p>
+      </div>
+    </div>
+
+    <!-- Phase 3: Sphere → 3 Spheres -->
+    <div class="section" id="s3">
+      <div class="section-content">
+        <h1>Diverge</h1>
+        <p>One becomes many</p>
+      </div>
+    </div>
+
+    <!-- Phase 4: 3 Spheres → Wave -->
+    <div class="section" id="s4">
+      <div class="section-content">
+        <h1>Return</h1>
+        <p>The cycle continues</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js + GSAP from CDN -->
+  <script src="https://unpkg.com/three@0.152.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+
+  <script>
+    // ─── CONFIG ───
+    const PARTICLE_COUNT = 8000;
+    const SPHERE_RADIUS = 3.0;
+    const WAVE_SPREAD = 10;
+    const SPLIT_DISTANCE = 4.0;
+
+    // ─── SCENE SETUP ───
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    container.appendChild(renderer.domElement);
+
+    // ─── GENERATE POSITIONS ───
+    // Wave positions
+    const wavePositions = new Float32Array(PARTICLE_COUNT * 3);
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const x = (Math.random() - 0.5) * WAVE_SPREAD;
+      const z = (Math.random() - 0.5) * WAVE_SPREAD;
+      const y = Math.sin(x * 0.8) * Math.cos(z * 0.8) * 1.2 + (Math.random() - 0.5) * 0.3;
+      wavePositions[i * 3] = x;
+      wavePositions[i * 3 + 1] = y;
+      wavePositions[i * 3 + 2] = z;
+    }
+
+    // Sphere positions — Fibonacci surface distribution (evenly spaced)
+    const spherePositions = new Float32Array(PARTICLE_COUNT * 3);
+    const goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const y = 1 - (i / (PARTICLE_COUNT - 1)) * 2; // -1 to 1
+      const radiusAtY = Math.sqrt(1 - y * y);
+      const theta = goldenAngle * i;
+      spherePositions[i * 3] = Math.cos(theta) * radiusAtY * SPHERE_RADIUS;
+      spherePositions[i * 3 + 1] = y * SPHERE_RADIUS;
+      spherePositions[i * 3 + 2] = Math.sin(theta) * radiusAtY * SPHERE_RADIUS;
+    }
+
+    // 3 Spheres positions — Fibonacci surface distribution per sphere
+    const triSpherePositions = new Float32Array(PARTICLE_COUNT * 3);
+    const smallR = SPHERE_RADIUS * 0.5;
+    const centers = [
+      [-SPLIT_DISTANCE, 0.8, 0],
+      [SPLIT_DISTANCE, 0.8, 0],
+      [0, -1.5, 0]
+    ];
+    const perSphere = Math.floor(PARTICLE_COUNT / 3);
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const group = i % 3;
+      const localIdx = Math.floor(i / 3);
+      const yNorm = 1 - (localIdx / (perSphere - 1)) * 2;
+      const radiusAtY = Math.sqrt(1 - yNorm * yNorm);
+      const theta = goldenAngle * localIdx;
+      triSpherePositions[i * 3] = centers[group][0] + Math.cos(theta) * radiusAtY * smallR;
+      triSpherePositions[i * 3 + 1] = centers[group][1] + yNorm * smallR;
+      triSpherePositions[i * 3 + 2] = centers[group][2] + Math.sin(theta) * radiusAtY * smallR;
+    }
+
+    // Random seeds for noise
+    const randoms = new Float32Array(PARTICLE_COUNT);
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      randoms[i] = Math.random();
+    }
+
+    // ─── SHADER MATERIAL ───
+    const vertexShader = `
+      attribute vec3 posWave;
+      attribute vec3 posSphere;
+      attribute vec3 posTriSphere;
+      attribute float aRandom;
+
+      uniform float uMorphWaveToSphere;
+      uniform float uMorphSphereToTri;
+      uniform float uMorphTriToWave;
+      uniform float uTime;
+      uniform float uPointSize;
+
+      varying float vDepth;
+      varying float vRandom;
+
+      // Simplex-ish noise
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+
+      float snoise(vec2 v) {
+        const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+        vec2 i  = floor(v + dot(v, C.yy));
+        vec2 x0 = v -   i + dot(i, C.xx);
+        vec2 i1;
+        i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+        vec4 x12 = x0.xyxy + C.xxzz;
+        x12.xy -= i1;
+        i = mod289(i);
+        vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 )) + i.x + vec3(0.0, i1.x, 1.0 ));
+        vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+        m = m*m; m = m*m;
+        vec3 x = 2.0 * fract(p * C.www) - 1.0;
+        vec3 h = abs(x) - 0.5;
+        vec3 ox = floor(x + 0.5);
+        vec3 a0 = x - ox;
+        m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+        vec3 g;
+        g.x  = a0.x  * x0.x  + h.x  * x0.y;
+        g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+        return 130.0 * dot(m, g);
+      }
+
+      void main() {
+        // Determine base position by morphing
+        vec3 pos;
+
+        if (uMorphTriToWave > 0.0) {
+          // Phase 4: tri-spheres back to wave
+          pos = mix(posTriSphere, posWave, uMorphTriToWave);
+        } else if (uMorphSphereToTri > 0.0) {
+          // Phase 3: sphere to tri-spheres
+          pos = mix(posSphere, posTriSphere, uMorphSphereToTri);
+        } else {
+          // Phase 0-2: wave to sphere
+          pos = mix(posWave, posSphere, uMorphWaveToSphere);
+        }
+
+        // Gentle noise displacement (keep shape clean)
+        float noiseScale = 0.12;
+        float turbulence = snoise(pos.xy * 0.5 + uTime * 0.12) * noiseScale;
+        pos += normalize(pos + 0.001) * turbulence * 0.3;
+
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+
+        // Crisp dot size
+        float size = uPointSize;
+        gl_PointSize = size * (80.0 / -mvPosition.z);
+
+        vDepth = -mvPosition.z;
+        vRandom = aRandom;
+      }
+    `;
+
+    const fragmentShader = `
+      uniform float uTime;
+      uniform float uMorphWaveToSphere;
+      uniform float uMorphSphereToTri;
+
+      varying float vDepth;
+      varying float vRandom;
+
+      void main() {
+        // Hard circular dot
+        vec2 uv = gl_PointCoord - 0.5;
+        float dist = length(uv);
+        if (dist > 0.45) discard;
+
+        // Solid alpha with tiny soft edge
+        float alpha = 1.0 - smoothstep(0.35, 0.45, dist);
+
+        // Color: warm orange palette
+        float t = vRandom;
+        vec3 deepOrange = vec3(0.9, 0.25, 0.02);
+        vec3 brightOrange = vec3(1.0, 0.5, 0.08);
+        vec3 gold = vec3(1.0, 0.72, 0.2);
+
+        vec3 color = mix(deepOrange, brightOrange, t);
+        color = mix(color, gold, smoothstep(0.5, 1.0, t) * 0.6);
+
+        // Depth-based fade (back particles dimmer)
+        float depthFade = smoothstep(14.0, 3.0, vDepth);
+        alpha *= depthFade;
+
+        // Subtle brightness variation
+        float flicker = 0.85 + 0.15 * sin(uTime * 1.0 + vRandom * 6.28);
+        color *= flicker;
+
+        gl_FragColor = vec4(color, alpha);
+      }
+    `;
+
+    // ─── CREATE PARTICLES ───
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wavePositions), 3));
+    geometry.setAttribute('posWave', new THREE.BufferAttribute(wavePositions, 3));
+    geometry.setAttribute('posSphere', new THREE.BufferAttribute(spherePositions, 3));
+    geometry.setAttribute('posTriSphere', new THREE.BufferAttribute(triSpherePositions, 3));
+    geometry.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
+
+    const material = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        uTime: { value: 0 },
+        uMorphWaveToSphere: { value: 0 },
+        uMorphSphereToTri: { value: 0 },
+        uMorphTriToWave: { value: 0 },
+        uPointSize: { value: 1.0 },
+      },
+      transparent: true,
+      depthWrite: true,
+      blending: THREE.NormalBlending,
+    });
+
+    const particles = new THREE.Points(geometry, material);
+    scene.add(particles);
+
+    // ─── BACKGROUND GRADIENT ───
+    const bgCanvas = document.createElement('canvas');
+    bgCanvas.width = 2;
+    bgCanvas.height = 512;
+    const bgCtx = bgCanvas.getContext('2d');
+    const bgGrad = bgCtx.createLinearGradient(0, 0, 0, 512);
+    bgGrad.addColorStop(0, '#0a0610');
+    bgGrad.addColorStop(0.4, '#120a08');
+    bgGrad.addColorStop(0.7, '#1a0e06');
+    bgGrad.addColorStop(1, '#2a1508');
+    bgCtx.fillStyle = bgGrad;
+    bgCtx.fillRect(0, 0, 2, 512);
+    const bgTexture = new THREE.CanvasTexture(bgCanvas);
+    scene.background = bgTexture;
+
+    // ─── GSAP SCROLL ANIMATION ───
+    gsap.registerPlugin(ScrollTrigger);
+
+    const morphState = {
+      waveToSphere: 0,
+      sphereToTri: 0,
+      triToWave: 0,
+      rotY: 0,
+      rotX: 0,
+      camZ: 8,
+      camY: 0,
+    };
+
+    // Phase 1: Wave → Sphere
+    gsap.to(morphState, {
+      waveToSphere: 1,
+      camZ: 7,
+      scrollTrigger: {
+        trigger: '#s1',
+        start: 'top bottom',
+        end: 'top top',
+        scrub: 1.5,
+      }
+    });
+
+    // Phase 2: Sphere rotation
+    gsap.to(morphState, {
+      rotY: Math.PI * 0.5,
+      camZ: 6.5,
+      scrollTrigger: {
+        trigger: '#s2',
+        start: 'top bottom',
+        end: 'bottom top',
+        scrub: 1.5,
+      }
+    });
+
+    // Phase 3: Sphere → 3 Spheres
+    gsap.to(morphState, {
+      sphereToTri: 1,
+      camZ: 9,
+      scrollTrigger: {
+        trigger: '#s3',
+        start: 'top bottom',
+        end: 'top top',
+        scrub: 1.5,
+      }
+    });
+
+    // Phase 4: 3 Spheres → Wave
+    gsap.to(morphState, {
+      triToWave: 1,
+      camZ: 8,
+      rotY: Math.PI,
+      scrollTrigger: {
+        trigger: '#s4',
+        start: 'top bottom',
+        end: 'top top',
+        scrub: 1.5,
+      }
+    });
+
+    // ─── SECTION TEXT REVEAL ───
+    document.querySelectorAll('.section').forEach((section) => {
+      ScrollTrigger.create({
+        trigger: section,
+        start: 'top 80%',
+        end: 'bottom 20%',
+        onEnter: () => {
+          section.querySelectorAll('h1, p').forEach(el => el.classList.add('visible'));
+        },
+        onLeave: () => {
+          section.querySelectorAll('h1, p').forEach(el => el.classList.remove('visible'));
+        },
+        onEnterBack: () => {
+          section.querySelectorAll('h1, p').forEach(el => el.classList.add('visible'));
+        },
+        onLeaveBack: () => {
+          section.querySelectorAll('h1, p').forEach(el => el.classList.remove('visible'));
+        },
+      });
+    });
+
+    // ─── PROGRESS BAR + PHASE DOTS ───
+    const progressBar = document.getElementById('progressBar');
+    const scrollHint = document.getElementById('scrollHint');
+    const phaseDots = document.querySelectorAll('.phase-dot');
+
+    ScrollTrigger.create({
+      trigger: '.scroll-container',
+      start: 'top top',
+      end: 'bottom bottom',
+      onUpdate: (self) => {
+        progressBar.style.width = (self.progress * 100) + '%';
+        scrollHint.style.opacity = self.progress > 0.05 ? '0' : '1';
+
+        // Update phase dots
+        const phase = Math.min(4, Math.floor(self.progress * 5));
+        phaseDots.forEach((dot, i) => {
+          dot.classList.toggle('active', i <= phase);
+        });
+      }
+    });
+
+    // Make first section text visible
+    document.querySelector('#s0 h1').classList.add('visible');
+    document.querySelector('#s0 p').classList.add('visible');
+
+    // ─── ANIMATION LOOP ───
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const elapsed = clock.getElapsedTime();
+      material.uniforms.uTime.value = elapsed;
+      material.uniforms.uMorphWaveToSphere.value = morphState.waveToSphere;
+      material.uniforms.uMorphSphereToTri.value = morphState.sphereToTri;
+      material.uniforms.uMorphTriToWave.value = morphState.triToWave;
+
+      // Organic rotation
+      particles.rotation.y = morphState.rotY + elapsed * 0.08;
+      particles.rotation.x = Math.sin(elapsed * 0.12) * 0.15;
+
+      // Camera
+      camera.position.z = morphState.camZ;
+      camera.position.y = morphState.camY + Math.sin(elapsed * 0.2) * 0.1;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // ─── RESIZE ───
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+
+</html>
