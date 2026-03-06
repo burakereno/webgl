@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gravity Well</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;600&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        html,
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow-x: hidden
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1
+        }
+
+        .scroll-container {
+            position: relative;
+            z-index: 2;
+            pointer-events: none
+        }
+
+        .section {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center
+        }
+
+        .section-content {
+            text-align: center;
+            pointer-events: auto;
+            padding: 0 40px
+        }
+
+        .section h1 {
+            font-size: clamp(2rem, 5vw, 4rem);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .08em;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all .8s cubic-bezier(.16, 1, .3, 1)
+        }
+
+        .section p {
+            font-size: clamp(.9rem, 2vw, 1.2rem);
+            font-weight: 300;
+            letter-spacing: .15em;
+            text-transform: uppercase;
+            margin-top: 16px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all .8s cubic-bezier(.16, 1, .3, 1) .2s;
+            color: rgba(255, 255, 255, .5)
+        }
+
+        .section h1.visible,
+        .section p.visible {
+            opacity: 1;
+            transform: translateY(0)
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="c"></canvas>
+    <div class="scroll-container">
+        <div class="section" id="s0">
+            <div class="section-content">
+                <h1>Void</h1>
+                <p>Empty space</p>
+            </div>
+        </div>
+        <div class="section" id="s1">
+            <div class="section-content">
+                <h1>Collapse</h1>
+                <p>Gravity takes hold</p>
+            </div>
+        </div>
+        <div class="section" id="s2">
+            <div class="section-content">
+                <h1>Singularity</h1>
+                <p>Light bends</p>
+            </div>
+        </div>
+        <div class="section" id="s3">
+            <div class="section-content">
+                <h1>Accretion</h1>
+                <p>Matter spirals in</p>
+            </div>
+        </div>
+        <div class="section" id="s4">
+            <div class="section-content">
+                <h1>Event Horizon</h1>
+                <p>No return</p>
+            </div>
+        </div>
+    </div>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+    <script>
+        const canvas = document.getElementById('c'); const gl = canvas.getContext('webgl');
+        function resize() { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; gl.viewport(0, 0, canvas.width, canvas.height) }
+        resize(); window.addEventListener('resize', resize);
+
+        const vsrc = `attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
+        const fsrc = `
+    precision highp float;
+    uniform float t,scroll;
+    uniform vec2 r;
+
+    #define PI 3.14159265
+
+    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+
+    void main(){
+      vec2 uv=(gl_FragCoord.xy-r*0.5)/r.y;
+      float s=scroll;
+      float time=t;
+
+      float dist=length(uv);
+      float angle=atan(uv.y,uv.x);
+
+      // Gravitational lensing: distort UV based on gravity strength
+      float gravity=s*2.0;
+      float lensStrength=gravity/(dist+0.1);
+      float lensAngle=lensStrength*0.3;
+
+      // Distorted coordinates for star field
+      vec2 distorted=uv;
+      distorted=vec2(
+        cos(lensAngle)*uv.x-sin(lensAngle)*uv.y,
+        sin(lensAngle)*uv.x+cos(lensAngle)*uv.y
+      );
+      // Pull toward center
+      float pull=1.0+gravity*0.3/(dist+0.3);
+      distorted*=pull;
+
+      vec3 col=vec3(0);
+
+      // Star field (distorted)
+      float stars=hash(floor(distorted*150.0));
+      stars=smoothstep(0.98,1.0,stars);
+      float twinkle=0.5+0.5*sin(time+stars*200.0);
+      // Stars get redshifted near the center
+      float redshift=smoothstep(0.0,0.5,dist);
+      vec3 starColor=mix(vec3(1.0,0.3,0.1),vec3(0.8,0.85,1.0),redshift);
+      col+=starColor*stars*twinkle;
+
+      // More star layers
+      float stars2=hash(floor(distorted*80.0+50.0));
+      stars2=smoothstep(0.99,1.0,stars2);
+      col+=vec3(0.6,0.7,1.0)*stars2*0.5;
+
+      // Accretion disk
+      if(s>0.3){
+        float diskIntensity=smoothstep(0.3,0.6,s);
+        float diskDist=dist;
+        float diskAngle=angle+time*0.5+lensAngle*2.0;
+
+        // Disk shape: torus around center
+        float innerR=0.08+s*0.05;
+        float outerR=0.25+s*0.15;
+        float diskMask=smoothstep(innerR,innerR+0.05,diskDist)*(1.0-smoothstep(outerR-0.05,outerR,diskDist));
+
+        // Spiral arms
+        float spiral=sin(diskAngle*3.0+dist*20.0-time*2.0)*0.5+0.5;
+        spiral=pow(spiral,2.0);
+
+        // Noise texture
+        float noise=hash(vec2(floor(diskAngle*20.0),floor(diskDist*50.0+time)));
+
+        vec3 diskColor=mix(vec3(1.0,0.5,0.1),vec3(1.0,0.9,0.4),spiral);
+        diskColor=mix(diskColor,vec3(0.4,0.6,1.0),smoothstep(outerR*0.7,outerR,diskDist));
+
+        col+=diskColor*diskMask*diskIntensity*(0.5+spiral*0.5)*(0.8+noise*0.2);
+
+        // Disk glow
+        col+=vec3(0.5,0.2,0.05)*exp(-abs(diskDist-0.15)*10.0)*diskIntensity*0.3;
+      }
+
+      // Black hole center
+      float eventHorizon=0.04+s*0.03;
+      float blackHole=1.0-smoothstep(eventHorizon-0.01,eventHorizon,dist);
+      col*=(1.0-blackHole);
+
+      // Photon sphere (bright ring at edge of event horizon)
+      float photonRing=exp(-pow(dist-eventHorizon,2.0)*5000.0);
+      col+=vec3(1.0,0.8,0.4)*photonRing*s*2.0;
+
+      // Gravitational glow
+      float glow=exp(-dist*3.0)*s*0.15;
+      col+=vec3(0.3,0.15,0.05)*glow;
+
+      // Jets
+      if(s>0.7){
+        float jetIntensity=(s-0.7)*3.3;
+        float jetAngle=abs(angle-PI*0.5);
+        float jetAngle2=abs(angle+PI*0.5);
+        float jet=exp(-jetAngle*8.0)*exp(-abs(dist-0.3)*5.0);
+        float jet2=exp(-jetAngle2*8.0)*exp(-abs(dist-0.3)*5.0);
+        col+=vec3(0.3,0.5,1.0)*(jet+jet2)*jetIntensity*0.5;
+      }
+
+      // Vignette
+      vec2 vigUv=gl_FragCoord.xy/r;
+      col*=1.0-0.3*length(vigUv-0.5);
+
+      gl_FragColor=vec4(col,1);
+    }`;
+
+        function compile(s, ty) { const sh = gl.createShader(ty); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(sh)); return sh }
+        const prog = gl.createProgram(); gl.attachShader(prog, compile(vsrc, gl.VERTEX_SHADER)); gl.attachShader(prog, compile(fsrc, gl.FRAGMENT_SHADER)); gl.linkProgram(prog); gl.useProgram(prog);
+        const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const pa = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(pa); gl.vertexAttribPointer(pa, 2, gl.FLOAT, false, 0, 0);
+        const ut = gl.getUniformLocation(prog, 't'), ur = gl.getUniformLocation(prog, 'r'), us = gl.getUniformLocation(prog, 'scroll');
+
+        gsap.registerPlugin(ScrollTrigger);
+        const state = { scroll: 0 };
+        gsap.timeline({ scrollTrigger: { trigger: '.scroll-container', start: 'top top', end: 'bottom bottom', scrub: 2 } }).to(state, { scroll: 1, duration: 100 }, 0);
+        document.querySelectorAll('.section').forEach(s => { ScrollTrigger.create({ trigger: s, start: 'top 80%', end: 'bottom 20%', onEnter: () => s.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')), onLeave: () => s.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')), onEnterBack: () => s.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')), onLeaveBack: () => s.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')) }) });
+        document.querySelector('#s0 h1').classList.add('visible'); document.querySelector('#s0 p').classList.add('visible');
+
+        function animate(time) { requestAnimationFrame(animate); gl.uniform1f(ut, time * .001); gl.uniform2f(ur, canvas.width, canvas.height); gl.uniform1f(us, state.scroll); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
+        animate(0);
+    </script>
+</body>
+
+</html>

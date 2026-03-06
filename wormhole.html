@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wormhole</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;600&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        html,
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow-x: hidden
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1
+        }
+
+        .scroll-container {
+            position: relative;
+            z-index: 2;
+            pointer-events: none
+        }
+
+        .section {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center
+        }
+
+        .section-content {
+            text-align: center;
+            pointer-events: auto;
+            padding: 0 40px
+        }
+
+        .section h1 {
+            font-size: clamp(2rem, 5vw, 4rem);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .08em;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all .8s cubic-bezier(.16, 1, .3, 1)
+        }
+
+        .section p {
+            font-size: clamp(.9rem, 2vw, 1.2rem);
+            font-weight: 300;
+            letter-spacing: .15em;
+            text-transform: uppercase;
+            margin-top: 16px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all .8s cubic-bezier(.16, 1, .3, 1) .2s;
+            color: rgba(255, 255, 255, .5)
+        }
+
+        .section h1.visible,
+        .section p.visible {
+            opacity: 1;
+            transform: translateY(0)
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="c"></canvas>
+    <div class="scroll-container">
+        <div class="section" id="s0">
+            <div class="section-content">
+                <h1>Threshold</h1>
+                <p>The edge of known space</p>
+            </div>
+        </div>
+        <div class="section" id="s1">
+            <div class="section-content">
+                <h1>Enter</h1>
+                <p>Reality bends</p>
+            </div>
+        </div>
+        <div class="section" id="s2">
+            <div class="section-content">
+                <h1>Tunnel</h1>
+                <p>Spacetime stretches</p>
+            </div>
+        </div>
+        <div class="section" id="s3">
+            <div class="section-content">
+                <h1>Warp</h1>
+                <p>Light becomes lines</p>
+            </div>
+        </div>
+        <div class="section" id="s4">
+            <div class="section-content">
+                <h1>Emerge</h1>
+                <p>A new dimension</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+    <script>
+        const canvas = document.getElementById('c');
+        const gl = canvas.getContext('webgl');
+
+        function resize() {
+            canvas.width = innerWidth * devicePixelRatio;
+            canvas.height = innerHeight * devicePixelRatio;
+            gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        const vsrc = `attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
+        const fsrc = `
+    precision highp float;
+    uniform float t;
+    uniform vec2 r;
+    uniform float scroll;
+    uniform vec2 mouse;
+
+    #define PI 3.14159265
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy - r * 0.5) / r.y;
+      
+      // Mouse offset
+      uv += mouse * 0.05;
+
+      float s = scroll;
+      float time = t;
+      float speed = 0.5 + s * 4.0;
+
+      // Convert to polar
+      float angle = atan(uv.y, uv.x);
+      float dist = length(uv);
+
+      // Tunnel effect: map distance to depth
+      float depth = 0.3 / (dist + 0.01);
+      depth += time * speed; // Travel forward
+
+      vec3 col = vec3(0);
+
+      // Ring pattern
+      float rings = sin(depth * 2.0) * 0.5 + 0.5;
+      rings *= smoothstep(0.0, 0.05, dist); // Fade at center
+
+      // Spiral streaks (more with scroll)
+      float streakCount = 8.0 + s * 16.0;
+      float streaks = sin(angle * streakCount + depth * 0.5) * 0.5 + 0.5;
+      streaks = pow(streaks, 4.0 + (1.0 - s) * 8.0);
+
+      // Light stretching effect
+      float stretch = smoothstep(0.0, 0.3, dist) * (1.0 - smoothstep(0.3, 0.8, dist));
+
+      // Color shift based on depth and scroll
+      float hue = fract(depth * 0.05 + s * 0.3);
+      vec3 tunnelColor;
+      tunnelColor.r = 0.5 + 0.5 * sin(hue * 6.28);
+      tunnelColor.g = 0.5 + 0.5 * sin(hue * 6.28 + 2.094);
+      tunnelColor.b = 0.5 + 0.5 * sin(hue * 6.28 + 4.189);
+
+      // Mix purple → blue → cyan → white
+      vec3 baseColor = mix(vec3(0.4, 0.1, 0.8), vec3(0.1, 0.5, 1.0), s);
+      tunnelColor = mix(baseColor, tunnelColor, 0.3 + s * 0.4);
+
+      // Tunnel walls
+      float wall = rings * 0.3 + streaks * 0.7;
+      wall *= smoothstep(0.0, 0.1, dist);
+      col += tunnelColor * wall * (0.3 + s * 0.7);
+
+      // Center glow (exit light)
+      float centerGlow = exp(-dist * (3.0 + (1.0 - s) * 8.0));
+      vec3 exitColor = mix(vec3(0.2, 0.1, 0.5), vec3(1.0, 0.95, 0.9), s);
+      col += exitColor * centerGlow * (0.3 + s * 1.5);
+
+      // Stars in the tunnel
+      float starAngle = floor(angle * 20.0 + time * 0.5) / 20.0;
+      float starDepth = floor(depth * 3.0) / 3.0;
+      float star = hash(vec2(starAngle, starDepth));
+      star = smoothstep(0.95, 1.0, star);
+      col += vec3(1.0) * star * smoothstep(0.05, 0.3, dist) * 0.4;
+
+      // Speed lines at high scroll
+      if (s > 0.5) {
+        float lines = sin(angle * 60.0 + depth) * 0.5 + 0.5;
+        lines = pow(lines, 20.0);
+        lines *= smoothstep(0.1, 0.4, dist);
+        col += vec3(0.5, 0.7, 1.0) * lines * (s - 0.5) * 1.5;
+      }
+
+      // Final exit flash
+      if (s > 0.9) {
+        float flash = (s - 0.9) * 10.0;
+        col = mix(col, vec3(1.0), flash * flash);
+      }
+
+      // Vignette (inverted - darker at edges)
+      col *= 1.0 - 0.3 * pow(length(uv), 1.5);
+
+      gl_FragColor = vec4(col, 1.0);
+    }`;
+
+        function compile(src, type) {
+            const sh = gl.createShader(type);
+            gl.shaderSource(sh, src); gl.compileShader(sh);
+            if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error('Shader error:', gl.getShaderInfoLog(sh));
+            return sh;
+        }
+
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(vsrc, gl.VERTEX_SHADER));
+        gl.attachShader(prog, compile(fsrc, gl.FRAGMENT_SHADER));
+        gl.linkProgram(prog);
+        gl.useProgram(prog);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const pa = gl.getAttribLocation(prog, 'p');
+        gl.enableVertexAttribArray(pa);
+        gl.vertexAttribPointer(pa, 2, gl.FLOAT, false, 0, 0);
+
+        const ut = gl.getUniformLocation(prog, 't');
+        const ur = gl.getUniformLocation(prog, 'r');
+        const us = gl.getUniformLocation(prog, 'scroll');
+        const um = gl.getUniformLocation(prog, 'mouse');
+
+        gsap.registerPlugin(ScrollTrigger);
+        const state = { scroll: 0 };
+        gsap.timeline({ scrollTrigger: { trigger: '.scroll-container', start: 'top top', end: 'bottom bottom', scrub: 2 } })
+            .to(state, { scroll: 1, duration: 100 }, 0);
+
+        document.querySelectorAll('.section').forEach(section => {
+            ScrollTrigger.create({
+                trigger: section, start: 'top 80%', end: 'bottom 20%',
+                onEnter: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeave: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')),
+                onEnterBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeaveBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible'))
+            });
+        });
+        document.querySelector('#s0 h1').classList.add('visible');
+        document.querySelector('#s0 p').classList.add('visible');
+
+        const mousePos = { x: 0, y: 0 };
+        window.addEventListener('mousemove', e => {
+            mousePos.x = (e.clientX / innerWidth - 0.5) * 2;
+            mousePos.y = -(e.clientY / innerHeight - 0.5) * 2;
+        });
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            gl.uniform1f(ut, time * 0.001);
+            gl.uniform2f(ur, canvas.width, canvas.height);
+            gl.uniform1f(us, state.scroll);
+            gl.uniform2f(um, mousePos.x, mousePos.y);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        animate(0);
+    </script>
+</body>
+
+</html>

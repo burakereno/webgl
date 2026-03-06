@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Liquid Chrome</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;600&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        html,
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: #080808;
+            color: #fff;
+            overflow-x: hidden
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1
+        }
+
+        .scroll-container {
+            position: relative;
+            z-index: 2;
+            pointer-events: none
+        }
+
+        .section {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center
+        }
+
+        .section-content {
+            text-align: center;
+            pointer-events: auto;
+            padding: 0 40px
+        }
+
+        .section h1 {
+            font-size: clamp(2rem, 5vw, 4rem);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .08em;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all .8s cubic-bezier(.16, 1, .3, 1)
+        }
+
+        .section p {
+            font-size: clamp(.9rem, 2vw, 1.2rem);
+            font-weight: 300;
+            letter-spacing: .15em;
+            text-transform: uppercase;
+            margin-top: 16px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all .8s cubic-bezier(.16, 1, .3, 1) .2s;
+            color: rgba(255, 255, 255, .5)
+        }
+
+        .section h1.visible,
+        .section p.visible {
+            opacity: 1;
+            transform: translateY(0)
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="c"></canvas>
+    <div class="scroll-container">
+        <div class="section" id="s0">
+            <div class="section-content">
+                <h1>Mercury</h1>
+                <p>Liquid metal</p>
+            </div>
+        </div>
+        <div class="section" id="s1">
+            <div class="section-content">
+                <h1>Morph</h1>
+                <p>Form shifts</p>
+            </div>
+        </div>
+        <div class="section" id="s2">
+            <div class="section-content">
+                <h1>Reflect</h1>
+                <p>A mirror world</p>
+            </div>
+        </div>
+        <div class="section" id="s3">
+            <div class="section-content">
+                <h1>Flow</h1>
+                <p>Surface tension</p>
+            </div>
+        </div>
+        <div class="section" id="s4">
+            <div class="section-content">
+                <h1>Solidify</h1>
+                <p>Frozen in chrome</p>
+            </div>
+        </div>
+    </div>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+    <script>
+        const canvas = document.getElementById('c'); const gl = canvas.getContext('webgl');
+        function resize() { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; gl.viewport(0, 0, canvas.width, canvas.height) }
+        resize(); window.addEventListener('resize', resize);
+
+        const vsrc = `attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
+        const fsrc = `
+    precision highp float;
+    uniform float t,scroll;
+    uniform vec2 r,mouse;
+
+    #define PI 3.14159265
+
+    float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+
+    float noise3d(vec3 p){
+      vec3 i=floor(p),f=fract(p);
+      f=f*f*(3.0-2.0*f);
+      float n=mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                  mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+      return n;
+    }
+
+    float fbm3(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise3d(p);p*=2.01;a*=.5;}return v;}
+
+    float sdSphere(vec3 p,float r){return length(p)-r;}
+
+    float map(vec3 p){
+      float s=scroll;
+      float time=t;
+
+      // Base sphere with noise displacement
+      float displacement=fbm3(p*2.0+time*0.2)*0.3;
+      displacement+=sin(p.x*5.0+time)*sin(p.y*4.0-time*0.7)*sin(p.z*3.0+time*0.5)*0.1*s;
+
+      // Morph: sphere → blob → torus-ish
+      float sphere=sdSphere(p,0.8+displacement*(0.5+s*0.5));
+
+      // Add mouse influence
+      vec3 mousePoint=vec3(mouse*0.5,0.0);
+      float mousePull=sdSphere(p-mousePoint,0.3);
+      sphere=mix(sphere,min(sphere,mousePull-0.2),0.3*s);
+
+      return sphere;
+    }
+
+    vec3 calcNormal(vec3 p){
+      vec2 e=vec2(0.001,0);
+      return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));
+    }
+
+    void main(){
+      vec2 uv=(gl_FragCoord.xy-r*0.5)/r.y;
+      float s=scroll;
+      float time=t;
+
+      vec3 ro=vec3(0,0,2.5);
+      vec3 rd=normalize(vec3(uv,-1.2));
+
+      // Rotate camera with scroll
+      float ca=s*PI*0.5+time*0.1;
+      float sa=sin(ca),co=cos(ca);
+      rd.xz=mat2(co,-sa,sa,co)*rd.xz;
+      ro.xz=mat2(co,-sa,sa,co)*ro.xz;
+
+      float td=0.;
+      vec3 col=vec3(0.03,0.03,0.05);
+      bool hit=false;
+
+      for(int i=0;i<80;i++){
+        vec3 p=ro+rd*td;
+        float d=map(p);
+        if(d<0.001){hit=true;break;}
+        td+=d*0.8;
+        if(td>10.)break;
+      }
+
+      if(hit){
+        vec3 p=ro+rd*td;
+        vec3 n=calcNormal(p);
+
+        // Chrome reflections - environment mapping
+        vec3 ref=reflect(rd,n);
+
+        // Fake environment (gradient bands)
+        float envY=ref.y*0.5+0.5;
+        float envX=atan(ref.z,ref.x)/PI;
+
+        // Multi-band chrome reflections
+        vec3 env=vec3(0);
+        // Sky bands
+        env+=vec3(0.8,0.85,0.9)*smoothstep(0.6,0.8,envY);
+        env+=vec3(0.2,0.2,0.25)*smoothstep(0.3,0.5,envY)*(1.0-smoothstep(0.5,0.7,envY));
+        // Dark bands
+        env+=vec3(0.05,0.05,0.08)*(1.0-smoothstep(0.1,0.3,envY));
+        // Color streaks
+        env+=vec3(0.4,0.1,0.0)*smoothstep(0.4,0.45,envY)*(1.0-smoothstep(0.45,0.5,envY));
+        env+=vec3(0.0,0.2,0.4)*smoothstep(0.2,0.25,envY)*(1.0-smoothstep(0.25,0.3,envY));
+        // Horizontal bands from envX
+        env+=vec3(0.3)*abs(sin(envX*8.0+time*0.2))*0.1;
+
+        // Fresnel
+        float fresnel=pow(1.0-max(0.0,dot(-rd,n)),3.0);
+
+        // Chrome color: mostly gray with subtle warm tint
+        vec3 chrome=mix(vec3(0.6,0.6,0.65),vec3(0.9,0.88,0.85),fresnel);
+        col=chrome*env;
+
+        // Add iridescence at high scroll
+        if(s>0.4){
+          float iri=dot(n,vec3(1,0,0))*3.0+time*0.3;
+          vec3 iridescent;
+          iridescent.r=sin(iri)*0.5+0.5;
+          iridescent.g=sin(iri+2.094)*0.5+0.5;
+          iridescent.b=sin(iri+4.189)*0.5+0.5;
+          col+=iridescent*fresnel*(s-0.4)*0.5;
+        }
+
+        // Specular highlights
+        vec3 lightDir=normalize(vec3(1,1,1));
+        float spec=pow(max(0.0,dot(ref,lightDir)),40.0);
+        col+=vec3(1.0)*spec*0.5;
+
+        // Secondary light
+        vec3 light2=normalize(vec3(-1,0.5,-0.5));
+        float spec2=pow(max(0.0,dot(ref,light2)),20.0);
+        col+=vec3(0.3,0.4,0.5)*spec2*0.3;
+      }
+
+      // Background glow
+      float bgGlow=exp(-length(uv)*2.0);
+      col+=vec3(0.05,0.04,0.06)*bgGlow;
+
+      // Vignette
+      col*=1.0-0.3*length(uv);
+
+      gl_FragColor=vec4(col,1);
+    }`;
+
+        function compile(s, ty) { const sh = gl.createShader(ty); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(sh)); return sh }
+        const prog = gl.createProgram(); gl.attachShader(prog, compile(vsrc, gl.VERTEX_SHADER)); gl.attachShader(prog, compile(fsrc, gl.FRAGMENT_SHADER)); gl.linkProgram(prog); gl.useProgram(prog);
+        const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const pa = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(pa); gl.vertexAttribPointer(pa, 2, gl.FLOAT, false, 0, 0);
+        const ut = gl.getUniformLocation(prog, 't'), ur = gl.getUniformLocation(prog, 'r'), us = gl.getUniformLocation(prog, 'scroll'), um = gl.getUniformLocation(prog, 'mouse');
+
+        gsap.registerPlugin(ScrollTrigger);
+        const state = { scroll: 0 };
+        gsap.timeline({ scrollTrigger: { trigger: '.scroll-container', start: 'top top', end: 'bottom bottom', scrub: 2 } }).to(state, { scroll: 1, duration: 100 }, 0);
+        document.querySelectorAll('.section').forEach(s => { ScrollTrigger.create({ trigger: s, start: 'top 80%', end: 'bottom 20%', onEnter: () => s.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')), onLeave: () => s.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')), onEnterBack: () => s.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')), onLeaveBack: () => s.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')) }) });
+        document.querySelector('#s0 h1').classList.add('visible'); document.querySelector('#s0 p').classList.add('visible');
+
+        const mp = { x: 0, y: 0 }; window.addEventListener('mousemove', e => { mp.x = (e.clientX / innerWidth - 0.5) * 2; mp.y = -(e.clientY / innerHeight - 0.5) * 2 });
+
+        function animate(time) { requestAnimationFrame(animate); gl.uniform1f(ut, time * .001); gl.uniform2f(ur, canvas.width, canvas.height); gl.uniform1f(us, state.scroll); gl.uniform2f(um, mp.x, mp.y); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
+        animate(0);
+    </script>
+</body>
+
+</html>

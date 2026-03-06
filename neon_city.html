@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neon City</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;600&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        .scroll-container {
+            position: relative;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .section {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .section-content {
+            text-align: center;
+            pointer-events: auto;
+            padding: 0 40px;
+        }
+
+        .section h1 {
+            font-size: clamp(2rem, 5vw, 4rem);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .section p {
+            font-size: clamp(0.9rem, 2vw, 1.2rem);
+            font-weight: 300;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            margin-top: 16px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.2s;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .section h1.visible,
+        .section p.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="canvas-container"></div>
+    <div class="scroll-container">
+        <div class="section" id="s0">
+            <div class="section-content">
+                <h1>Foundation</h1>
+                <p>An empty grid</p>
+            </div>
+        </div>
+        <div class="section" id="s1">
+            <div class="section-content">
+                <h1>Structure</h1>
+                <p>Buildings rise</p>
+            </div>
+        </div>
+        <div class="section" id="s2">
+            <div class="section-content">
+                <h1>Illuminate</h1>
+                <p>The city awakens</p>
+            </div>
+        </div>
+        <div class="section" id="s3">
+            <div class="section-content">
+                <h1>Pulse</h1>
+                <p>Energy flows</p>
+            </div>
+        </div>
+        <div class="section" id="s4">
+            <div class="section-content">
+                <h1>Metropolis</h1>
+                <p>A world of light</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/three@0.152.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+    <script>
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050510, 0.025);
+        const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
+        camera.position.set(12, 15, 12);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.setClearColor(0x050510);
+        container.appendChild(renderer.domElement);
+
+        // Grid
+        const gridHelper = new THREE.GridHelper(30, 30, 0x1a1a3a, 0x0a0a20);
+        scene.add(gridHelper);
+
+        // Buildings
+        const buildings = [];
+        const neonColors = [0x00ffcc, 0xff00aa, 0x00aaff, 0xffaa00, 0xaa00ff, 0x00ff66];
+        const gridSize = 12;
+        const spacing = 2.2;
+
+        for (let x = -gridSize / 2; x < gridSize / 2; x++) {
+            for (let z = -gridSize / 2; z < gridSize / 2; z++) {
+                if (Math.random() > 0.3) {
+                    const maxH = 1 + Math.random() * 8;
+                    const w = 0.6 + Math.random() * 0.8;
+                    const d = 0.6 + Math.random() * 0.8;
+
+                    const buildGeo = new THREE.BoxGeometry(w, maxH, d);
+                    buildGeo.translate(0, maxH / 2, 0);
+
+                    const neonColor = neonColors[Math.floor(Math.random() * neonColors.length)];
+                    const buildMat = new THREE.MeshBasicMaterial({
+                        color: neonColor, wireframe: true,
+                        transparent: true, opacity: 0
+                    });
+
+                    const mesh = new THREE.Mesh(buildGeo, buildMat);
+                    mesh.position.set(x * spacing, 0, z * spacing);
+                    mesh.scale.y = 0.01; // Start flat
+                    mesh.userData = { maxH, targetScale: 0, targetOpacity: 0 };
+
+                    scene.add(mesh);
+                    buildings.push(mesh);
+                }
+            }
+        }
+
+        // Sort by distance for staggered reveal
+        buildings.sort((a, b) => a.position.length() - b.position.length());
+
+        // Floating particles (city energy)
+        const pCount = 5000;
+        const pPos = new Float32Array(pCount * 3);
+        const pCol = new Float32Array(pCount * 3);
+        for (let i = 0; i < pCount; i++) {
+            pPos[i * 3] = (Math.random() - 0.5) * 30;
+            pPos[i * 3 + 1] = Math.random() * 12;
+            pPos[i * 3 + 2] = (Math.random() - 0.5) * 30;
+            const c = new THREE.Color(neonColors[Math.floor(Math.random() * neonColors.length)]);
+            pCol[i * 3] = c.r; pCol[i * 3 + 1] = c.g; pCol[i * 3 + 2] = c.b;
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+        const pMat = new THREE.PointsMaterial({
+            size: 0.06, vertexColors: true, transparent: true, opacity: 0,
+            blending: THREE.AdditiveBlending
+        });
+        const energyParticles = new THREE.Points(pGeo, pMat);
+        scene.add(energyParticles);
+
+        // Scroll
+        gsap.registerPlugin(ScrollTrigger);
+        const state = { progress: 0 };
+        const tl = gsap.timeline({ scrollTrigger: { trigger: '.scroll-container', start: 'top top', end: 'bottom bottom', scrub: 2 } });
+        tl.to(state, { progress: 1, duration: 100 }, 0);
+
+        // Text reveals
+        document.querySelectorAll('.section').forEach(section => {
+            ScrollTrigger.create({
+                trigger: section, start: 'top 80%', end: 'bottom 20%',
+                onEnter: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeave: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')),
+                onEnterBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeaveBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible'))
+            });
+        });
+        document.querySelector('#s0 h1').classList.add('visible');
+        document.querySelector('#s0 p').classList.add('visible');
+
+        const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
+        window.addEventListener('mousemove', e => {
+            mouse.x = (e.clientX / innerWidth - 0.5) * 2;
+            mouse.y = (e.clientY / innerHeight - 0.5) * 2;
+        });
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+            const p = state.progress;
+
+            mouse.sx += (mouse.x - mouse.sx) * 0.03;
+            mouse.sy += (mouse.y - mouse.sy) * 0.03;
+
+            // Staggered building reveal based on progress
+            buildings.forEach((b, i) => {
+                const threshold = i / buildings.length;
+                const buildProgress = Math.max(0, Math.min(1, (p * 2 - threshold) * 2));
+                b.scale.y = 0.01 + buildProgress * 0.99;
+                b.material.opacity = buildProgress * 0.7;
+            });
+
+            // Energy particles fade in at 60%
+            pMat.opacity = Math.max(0, (p - 0.5) * 1.5) * 0.5;
+
+            // Animate particles
+            const pArr = pGeo.getAttribute('position').array;
+            for (let i = 0; i < pCount; i++) {
+                pArr[i * 3 + 1] += 0.01 + Math.sin(t + i) * 0.003;
+                if (pArr[i * 3 + 1] > 12) pArr[i * 3 + 1] = 0;
+            }
+            pGeo.getAttribute('position').needsUpdate = true;
+
+            // Camera
+            const camAngle = t * 0.08 + mouse.sx * 0.3;
+            const radius = 16 - p * 4;
+            camera.position.x = Math.sin(camAngle) * radius;
+            camera.position.z = Math.cos(camAngle) * radius;
+            camera.position.y = 15 - p * 5 + mouse.sy * 2;
+            camera.lookAt(0, p * 3, 0);
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+        });
+    </script>
+</body>
+
+</html>

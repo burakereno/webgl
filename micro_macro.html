@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Micro → Macro</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;600&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        .scroll-container {
+            position: relative;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .section {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .section-content {
+            text-align: center;
+            pointer-events: auto;
+            padding: 0 40px;
+        }
+
+        .section h1 {
+            font-size: clamp(2rem, 5vw, 4rem);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .section p {
+            font-size: clamp(0.9rem, 2vw, 1.2rem);
+            font-weight: 300;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            margin-top: 16px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.2s;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .section h1.visible,
+        .section p.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .scale-label {
+            position: fixed;
+            bottom: 30px;
+            right: 40px;
+            font-size: 11px;
+            letter-spacing: 0.2em;
+            color: rgba(255, 255, 255, 0.3);
+            z-index: 10;
+            font-family: monospace;
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="c"></canvas>
+    <div class="scale-label" id="scaleLabel">10⁻¹⁰ m</div>
+
+    <div class="scroll-container">
+        <div class="section" id="s0">
+            <div class="section-content">
+                <h1>Atom</h1>
+                <p>10⁻¹⁰ meters</p>
+            </div>
+        </div>
+        <div class="section" id="s1">
+            <div class="section-content">
+                <h1>Molecule</h1>
+                <p>10⁻⁹ meters</p>
+            </div>
+        </div>
+        <div class="section" id="s2">
+            <div class="section-content">
+                <h1>Cell</h1>
+                <p>10⁻⁵ meters</p>
+            </div>
+        </div>
+        <div class="section" id="s3">
+            <div class="section-content">
+                <h1>Human</h1>
+                <p>10⁰ meters</p>
+            </div>
+        </div>
+        <div class="section" id="s4">
+            <div class="section-content">
+                <h1>Earth</h1>
+                <p>10⁷ meters</p>
+            </div>
+        </div>
+        <div class="section" id="s5">
+            <div class="section-content">
+                <h1>Solar System</h1>
+                <p>10¹³ meters</p>
+            </div>
+        </div>
+        <div class="section" id="s6">
+            <div class="section-content">
+                <h1>Galaxy</h1>
+                <p>10²¹ meters</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+    <script>
+        const canvas = document.getElementById('c');
+        const gl = canvas.getContext('webgl');
+
+        function resize() {
+            canvas.width = innerWidth * devicePixelRatio;
+            canvas.height = innerHeight * devicePixelRatio;
+            gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        const vsrc = `attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
+        const fsrc = `
+    precision highp float;
+    uniform float t;
+    uniform vec2 r;
+    uniform float zoom; // 0=atom, 1=galaxy
+
+    #define PI 3.14159265
+
+    // Hash
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+
+    // Smooth noise
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash(i);
+      float b = hash(i + vec2(1,0));
+      float c = hash(i + vec2(0,1));
+      float d = hash(i + vec2(1,1));
+      return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 5; i++) {
+        v += a * noise(p);
+        p *= 2.0; a *= 0.5;
+      }
+      return v;
+    }
+
+    // Scene rendering based on zoom level
+    vec3 renderAtom(vec2 uv, float time) {
+      // Electron orbits
+      vec3 col = vec3(0);
+      float nucleus = smoothstep(0.15, 0.1, length(uv));
+      col += vec3(0.3, 0.6, 1.0) * nucleus * 2.0;
+
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float orbitR = 0.25 + fi * 0.12;
+        float orbit = smoothstep(0.01, 0.0, abs(length(uv) - orbitR) - 0.003);
+        col += vec3(0.1, 0.2, 0.4) * orbit;
+
+        // Electron
+        float angle = time * (2.0 + fi) + fi * 2.094;
+        vec2 ePos = vec2(cos(angle), sin(angle)) * orbitR;
+        float electron = smoothstep(0.025, 0.015, length(uv - ePos));
+        col += vec3(0.2, 0.8, 1.0) * electron * 3.0;
+        // Electron glow
+        col += vec3(0.1, 0.3, 0.5) * exp(-length(uv - ePos) * 15.0);
+      }
+      return col;
+    }
+
+    vec3 renderMolecular(vec2 uv, float time) {
+      vec3 col = vec3(0);
+      // Network of connected nodes
+      for (int i = 0; i < 8; i++) {
+        float fi = float(i);
+        vec2 center = vec2(
+          sin(fi * 1.7 + time * 0.3) * 0.4,
+          cos(fi * 2.3 + time * 0.2) * 0.3
+        );
+        float d = length(uv - center);
+        col += vec3(0.0, 0.6, 0.3) * exp(-d * 8.0) * 0.5;
+        col += vec3(0.2, 1.0, 0.5) * smoothstep(0.04, 0.02, d);
+
+        // Bonds to other nodes
+        for (int j = 0; j < 3; j++) {
+          float fj = float(j);
+          vec2 other = vec2(
+            sin((fi + fj + 1.0) * 1.7 + time * 0.3) * 0.4,
+            cos((fi + fj + 1.0) * 2.3 + time * 0.2) * 0.3
+          );
+          vec2 pa = uv - center;
+          vec2 ba = other - center;
+          float t2 = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+          float bond = length(pa - ba * t2);
+          col += vec3(0.0, 0.3, 0.15) * smoothstep(0.008, 0.003, bond) * 0.3;
+        }
+      }
+      return col;
+    }
+
+    vec3 renderCellular(vec2 uv, float time) {
+      // Voronoi cell-like patterns
+      vec3 col = vec3(0);
+      vec2 p = uv * 4.0;
+      float minD = 1.0;
+      vec2 closest;
+      for (int i = 0; i < 12; i++) {
+        float fi = float(i);
+        vec2 center = vec2(
+          sin(fi * 3.7 + time * 0.1) * 1.5,
+          cos(fi * 2.9 + time * 0.15) * 1.5
+        );
+        float d = length(p - center);
+        if (d < minD) { minD = d; closest = center; }
+      }
+      float edge = smoothstep(0.02, 0.05, abs(minD - 0.3));
+      col += vec3(0.8, 0.2, 0.4) * (1.0 - edge) * 0.5;
+      col += vec3(0.3, 0.1, 0.2) * (1.0 - smoothstep(0.0, 0.5, minD));
+      // Nucleus in closest cell
+      float nucleus = smoothstep(0.15, 0.1, minD);
+      col += vec3(1.0, 0.4, 0.6) * nucleus * 0.5;
+      return col;
+    }
+
+    vec3 renderSolar(vec2 uv, float time) {
+      vec3 col = vec3(0);
+      // Sun
+      float sun = smoothstep(0.08, 0.05, length(uv));
+      col += vec3(1.0, 0.8, 0.3) * sun * 2.0;
+      col += vec3(1.0, 0.5, 0.1) * exp(-length(uv) * 8.0) * 0.5;
+
+      // Orbits and planets
+      for (int i = 0; i < 5; i++) {
+        float fi = float(i);
+        float orbitR = 0.12 + fi * 0.08;
+        float orbit = smoothstep(0.003, 0.0, abs(length(uv) - orbitR) - 0.001);
+        col += vec3(0.15, 0.15, 0.2) * orbit;
+
+        float angle = time * (0.3 / (fi + 1.0)) + fi * 1.2;
+        vec2 pPos = vec2(cos(angle), sin(angle)) * orbitR;
+        float planet = smoothstep(0.015 + fi * 0.003, 0.01, length(uv - pPos));
+        vec3 pCol = vec3(0.4 + fi * 0.1, 0.3, 0.6 - fi * 0.1);
+        col += pCol * planet;
+      }
+      return col;
+    }
+
+    vec3 renderGalaxy(vec2 uv, float time) {
+      vec3 col = vec3(0);
+      // Spiral arms
+      float angle = atan(uv.y, uv.x);
+      float dist = length(uv);
+
+      for (int arm = 0; arm < 4; arm++) {
+        float armAngle = float(arm) * PI * 0.5;
+        float spiral = angle - dist * 3.0 - armAngle + time * 0.1;
+        float armIntensity = exp(-pow(mod(spiral, PI * 2.0) - PI, 2.0) * 3.0);
+        armIntensity *= exp(-dist * 2.0);
+        col += vec3(0.4, 0.3, 0.8) * armIntensity * 0.4;
+      }
+
+      // Core glow
+      col += vec3(1.0, 0.8, 0.4) * exp(-dist * 5.0) * 0.8;
+      // Stars
+      float stars = smoothstep(0.7, 0.72, hash(floor(uv * 50.0)));
+      col += vec3(1.0) * stars * exp(-dist * 1.5) * 0.5;
+
+      return col;
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy - r * 0.5) / r.y;
+
+      // Blend between scenes based on zoom
+      vec3 col = vec3(0);
+
+      float z = zoom;
+
+      if (z < 0.2) {
+        float blend = z / 0.2;
+        col = mix(renderAtom(uv, t), renderMolecular(uv, t), blend);
+      } else if (z < 0.4) {
+        float blend = (z - 0.2) / 0.2;
+        col = mix(renderMolecular(uv, t), renderCellular(uv, t), blend);
+      } else if (z < 0.6) {
+        float blend = (z - 0.4) / 0.2;
+        col = mix(renderCellular(uv, t), renderSolar(uv, t), blend);
+      } else if (z < 0.8) {
+        float blend = (z - 0.6) / 0.2;
+        col = mix(renderSolar(uv, t), renderGalaxy(uv, t), blend);
+      } else {
+        col = renderGalaxy(uv, t);
+      }
+
+      // Vignette
+      col *= 1.0 - length(uv) * 0.4;
+
+      gl_FragColor = vec4(col, 1.0);
+    }`;
+
+        function compile(src, type) {
+            const s = gl.createShader(type);
+            gl.shaderSource(s, src); gl.compileShader(s);
+            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+            return s;
+        }
+
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(vsrc, gl.VERTEX_SHADER));
+        gl.attachShader(prog, compile(fsrc, gl.FRAGMENT_SHADER));
+        gl.linkProgram(prog);
+        gl.useProgram(prog);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const p = gl.getAttribLocation(prog, 'p');
+        gl.enableVertexAttribArray(p);
+        gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+
+        const ut = gl.getUniformLocation(prog, 't');
+        const ur = gl.getUniformLocation(prog, 'r');
+        const uzoom = gl.getUniformLocation(prog, 'zoom');
+
+        // Scroll
+        gsap.registerPlugin(ScrollTrigger);
+        const state = { zoom: 0 };
+        const tl = gsap.timeline({ scrollTrigger: { trigger: '.scroll-container', start: 'top top', end: 'bottom bottom', scrub: 2 } });
+        tl.to(state, { zoom: 1, duration: 100 }, 0);
+
+        const scales = ['10⁻¹⁰ m', '10⁻⁹ m', '10⁻⁵ m', '10⁰ m', '10⁷ m', '10¹³ m', '10²¹ m'];
+        const scaleLabel = document.getElementById('scaleLabel');
+
+        // Text reveals
+        document.querySelectorAll('.section').forEach(section => {
+            ScrollTrigger.create({
+                trigger: section, start: 'top 80%', end: 'bottom 20%',
+                onEnter: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeave: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')),
+                onEnterBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeaveBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible'))
+            });
+        });
+        document.querySelector('#s0 h1').classList.add('visible');
+        document.querySelector('#s0 p').classList.add('visible');
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            gl.uniform1f(ut, time * 0.001);
+            gl.uniform2f(ur, canvas.width, canvas.height);
+            gl.uniform1f(uzoom, state.zoom);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+            const idx = Math.min(6, Math.floor(state.zoom * 7));
+            scaleLabel.textContent = scales[idx];
+        }
+        animate(0);
+    </script>
+</body>
+
+</html>

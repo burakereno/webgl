@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ocean Depth Dive</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;600&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        .scroll-container {
+            position: relative;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .section {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .section-content {
+            text-align: center;
+            pointer-events: auto;
+            padding: 0 40px;
+        }
+
+        .section h1 {
+            font-size: clamp(2rem, 5vw, 4rem);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .section p {
+            font-size: clamp(0.9rem, 2vw, 1.2rem);
+            font-weight: 300;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            margin-top: 16px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.2s;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .section h1.visible,
+        .section p.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="canvas-container"></div>
+    <div class="scroll-container">
+        <div class="section" id="s0">
+            <div class="section-content">
+                <h1>Surface</h1>
+                <p>Where light meets water</p>
+            </div>
+        </div>
+        <div class="section" id="s1">
+            <div class="section-content">
+                <h1>Shallow</h1>
+                <p>Sunlight filters through</p>
+            </div>
+        </div>
+        <div class="section" id="s2">
+            <div class="section-content">
+                <h1>Twilight Zone</h1>
+                <p>200 meters deep</p>
+            </div>
+        </div>
+        <div class="section" id="s3">
+            <div class="section-content">
+                <h1>Midnight Zone</h1>
+                <p>Bioluminescence awakens</p>
+            </div>
+        </div>
+        <div class="section" id="s4">
+            <div class="section-content">
+                <h1>The Abyss</h1>
+                <p>Only light is life</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/three@0.152.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+    <script>
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+        camera.position.set(0, 0, 5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        // Particles - various ocean life
+        const COUNT = 12000;
+        const pos = new Float32Array(COUNT * 3);
+        const col = new Float32Array(COUNT * 3);
+        const sizes = new Float32Array(COUNT);
+        const seeds = new Float32Array(COUNT);
+
+        for (let i = 0; i < COUNT; i++) {
+            pos[i * 3] = (Math.random() - 0.5) * 30;
+            pos[i * 3 + 1] = -Math.random() * 80;  // spread vertically deep
+            pos[i * 3 + 2] = (Math.random() - 0.5) * 30;
+
+            const depth = -pos[i * 3 + 1] / 80; // 0=surface, 1=deep
+
+            // Surface: bright, deep: bioluminescent
+            if (depth < 0.3) {
+                col[i * 3] = 0.2; col[i * 3 + 1] = 0.6 + Math.random() * 0.3; col[i * 3 + 2] = 0.8;
+            } else if (depth < 0.6) {
+                col[i * 3] = 0.05; col[i * 3 + 1] = 0.15 + Math.random() * 0.2; col[i * 3 + 2] = 0.4 + Math.random() * 0.3;
+            } else {
+                // Bioluminescent colors
+                const t = Math.random();
+                if (t < 0.4) { col[i * 3] = 0; col[i * 3 + 1] = 0.8 + Math.random() * 0.2; col[i * 3 + 2] = 0.6; }
+                else if (t < 0.7) { col[i * 3] = 0.3; col[i * 3 + 1] = 0.1; col[i * 3 + 2] = 1.0; }
+                else { col[i * 3] = 0.8; col[i * 3 + 1] = 0.2; col[i * 3 + 2] = 0.9; }
+            }
+
+            sizes[i] = depth < 0.3 ? 0.5 + Math.random() : 1.0 + Math.random() * 3.0 * depth;
+            seeds[i] = Math.random() * 6.28;
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+        geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+
+        const mat = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: { value: 0 },
+                uDepth: { value: 0 }
+            },
+            vertexShader: `
+        attribute float aSize;
+        attribute float aSeed;
+        uniform float uTime;
+        uniform float uDepth;
+        varying vec3 vColor;
+        varying float vGlow;
+        void main() {
+          vColor = color;
+          vec3 p = position;
+          // Gentle floating motion
+          p.x += sin(uTime * 0.3 + aSeed) * 0.3;
+          p.y += sin(uTime * 0.2 + aSeed * 2.0) * 0.15;
+          p.z += cos(uTime * 0.25 + aSeed * 1.5) * 0.3;
+
+          // Camera depth offset
+          p.y += uDepth;
+
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+
+          // Deep particles pulse/glow
+          float depth = clamp(-position.y / 80.0, 0.0, 1.0);
+          float pulse = 0.5 + 0.5 * sin(uTime * 2.0 + aSeed * 3.0);
+          vGlow = depth > 0.5 ? pulse : 0.3;
+
+          gl_PointSize = aSize * (1.0 + vGlow * 0.5) * (100.0 / -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+            fragmentShader: `
+        varying vec3 vColor;
+        varying float vGlow;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          if (d > 0.5) discard;
+          float core = exp(-d * 6.0);
+          float halo = exp(-d * 2.0) * 0.3;
+          float alpha = (core + halo) * (0.4 + vGlow * 0.6);
+          vec3 color = vColor * (1.0 + core * vGlow);
+          gl_FragColor = vec4(color, alpha);
+        }
+      `,
+            transparent: true, depthWrite: false,
+            blending: THREE.AdditiveBlending, vertexColors: true
+        });
+
+        scene.add(new THREE.Points(geo, mat));
+
+        // Light rays from surface
+        const rayCount = 500;
+        const rayPos = new Float32Array(rayCount * 3);
+        for (let i = 0; i < rayCount; i++) {
+            rayPos[i * 3] = (Math.random() - 0.5) * 20;
+            rayPos[i * 3 + 1] = Math.random() * 5;
+            rayPos[i * 3 + 2] = (Math.random() - 0.5) * 20;
+        }
+        const rayGeo = new THREE.BufferGeometry();
+        rayGeo.setAttribute('position', new THREE.BufferAttribute(rayPos, 3));
+        const rayMat = new THREE.PointsMaterial({
+            size: 0.4, color: 0x88ccff, transparent: true, opacity: 0.3,
+            blending: THREE.AdditiveBlending
+        });
+        const rays = new THREE.Points(rayGeo, rayMat);
+        scene.add(rays);
+
+        // Scroll
+        gsap.registerPlugin(ScrollTrigger);
+        const state = { depth: 0, bgR: 0.0, bgG: 0.15, bgB: 0.3 };
+        const tl = gsap.timeline({ scrollTrigger: { trigger: '.scroll-container', start: 'top top', end: 'bottom bottom', scrub: 2 } });
+        tl.to(state, { depth: 75, bgR: 0.0, bgG: 0.01, bgB: 0.03, duration: 100 }, 0);
+
+        // Text reveals
+        document.querySelectorAll('.section').forEach(section => {
+            ScrollTrigger.create({
+                trigger: section, start: 'top 80%', end: 'bottom 20%',
+                onEnter: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeave: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible')),
+                onEnterBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.add('visible')),
+                onLeaveBack: () => section.querySelectorAll('h1,p').forEach(e => e.classList.remove('visible'))
+            });
+        });
+        document.querySelector('#s0 h1').classList.add('visible');
+        document.querySelector('#s0 p').classList.add('visible');
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+            mat.uniforms.uTime.value = t;
+            mat.uniforms.uDepth.value = state.depth;
+
+            renderer.setClearColor(new THREE.Color(state.bgR, state.bgG, state.bgB));
+            rayMat.opacity = Math.max(0, 0.3 - state.depth / 80 * 0.4);
+            rays.position.y = state.depth;
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+        });
+    </script>
+</body>
+
+</html>

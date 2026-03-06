@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Terrain Waves</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .title {
+            position: fixed;
+            top: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'Helvetica Neue', sans-serif;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            z-index: 10;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="title">Terrain Waves</div>
+    <script src="https://unpkg.com/three@0.152.0/build/three.min.js"></script>
+    <script>
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x0a0a12, 0.06);
+
+        const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
+        camera.position.set(0, 8, 12);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.setClearColor(0x0a0a12);
+        document.body.appendChild(renderer.domElement);
+
+        // Terrain mesh
+        const size = 40;
+        const segments = 200;
+        const geo = new THREE.PlaneGeometry(size, size, segments, segments);
+        geo.rotateX(-Math.PI / 2);
+
+        const mat = new THREE.ShaderMaterial({
+            wireframe: true,
+            transparent: true,
+            uniforms: {
+                uTime: { value: 0 },
+                uMouse: { value: new THREE.Vector2(0.5, 0.5) }
+            },
+            vertexShader: `
+        uniform float uTime;
+        uniform vec2 uMouse;
+        varying float vHeight;
+        varying float vDist;
+
+        // Simplex noise
+        vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+        vec2 mod289(vec2 x){return x-floor(x*(1./289.))*289.;}
+        vec3 permute(vec3 x){return mod289(((x*34.)+1.)*x);}
+        float snoise(vec2 v){
+          const vec4 C=vec4(.211324865405187,.366025403784439,-.577350269189626,.024390243902439);
+          vec2 i=floor(v+dot(v,C.yy));vec2 x0=v-i+dot(i,C.xx);vec2 i1;
+          i1=(x0.x>x0.y)?vec2(1,0):vec2(0,1);vec4 x12=x0.xyxy+C.xxzz;x12.xy-=i1;
+          i=mod289(i);vec3 p=permute(permute(i.y+vec3(0,i1.y,1))+i.x+vec3(0,i1.x,1));
+          vec3 m=max(.5-vec3(dot(x0,x0),dot(x12.xy,x12.xy),dot(x12.zw,x12.zw)),0.);
+          m=m*m;m=m*m;vec3 x2=2.*fract(p*C.www)-1.;vec3 h=abs(x2)-.5;
+          vec3 ox=floor(x2+.5);vec3 a0=x2-ox;
+          m*=1.79284291400159-.85373472095314*(a0*a0+h*h);vec3 g;
+          g.x=a0.x*x0.x+h.x*x0.y;g.yz=a0.yz*x12.xz+h.yz*x12.yw;
+          return 130.*dot(m,g);
+        }
+
+        void main() {
+          vec3 pos = position;
+          float t = uTime * 0.3;
+
+          // Multi-octave terrain
+          float n1 = snoise(pos.xz * 0.15 + t * 0.2) * 2.5;
+          float n2 = snoise(pos.xz * 0.3 - t * 0.15) * 1.2;
+          float n3 = snoise(pos.xz * 0.8 + t * 0.4) * 0.4;
+
+          // Mouse influence - create a wave from mouse position
+          vec2 mouseWorld = (uMouse - 0.5) * vec2(20.0, 20.0);
+          float mouseDist = length(pos.xz - mouseWorld);
+          float mouseWave = sin(mouseDist * 2.0 - uTime * 3.0) * exp(-mouseDist * 0.15) * 1.5;
+
+          pos.y = n1 + n2 + n3 + mouseWave;
+          vHeight = pos.y;
+          vDist = length(pos.xz);
+
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+            fragmentShader: `
+        varying float vHeight;
+        varying float vDist;
+
+        void main() {
+          // Height-based coloring
+          vec3 deep = vec3(0.05, 0.02, 0.15);   // Purple deep
+          vec3 mid = vec3(0.0, 0.3, 0.6);        // Blue
+          vec3 high = vec3(0.0, 0.8, 0.4);       // Green
+          vec3 peak = vec3(1.0, 0.6, 0.1);       // Orange peak
+
+          float h = (vHeight + 3.0) / 6.0; // Normalize
+          vec3 color;
+          if (h < 0.33) color = mix(deep, mid, h / 0.33);
+          else if (h < 0.66) color = mix(mid, high, (h - 0.33) / 0.33);
+          else color = mix(high, peak, (h - 0.66) / 0.34);
+
+          // Distance fade
+          float fade = 1.0 - smoothstep(10.0, 20.0, vDist);
+          float alpha = fade * 0.8;
+
+          gl_FragColor = vec4(color, alpha);
+        }
+      `
+        });
+
+        const terrain = new THREE.Mesh(geo, mat);
+        scene.add(terrain);
+
+        // Mouse
+        const mouse = new THREE.Vector2(0.5, 0.5);
+        window.addEventListener('mousemove', e => {
+            mouse.x = e.clientX / innerWidth;
+            mouse.y = 1.0 - e.clientY / innerHeight;
+        });
+
+        // Animate
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+            mat.uniforms.uTime.value = t;
+            mat.uniforms.uMouse.value = mouse;
+
+            // Camera orbit
+            camera.position.x = Math.sin(t * 0.1) * 3;
+            camera.position.z = 12 + Math.cos(t * 0.08) * 2;
+            camera.lookAt(0, 0, 0);
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+        });
+    </script>
+</body>
+
+</html>
